@@ -1,6 +1,7 @@
 # TUI Look
 
 A [Herdr](https://herdr.dev) app layout that looks like the herdr terminal UI: one monospace font, flat rows, and the TUI's status symbols (○ ◐ ✓ ×) on every space, agent and tab.
+Each space also shows what it's running beyond its agents: memory, CPU and server ports, in yellow or red when they run high.
 
 ![TUI Look](tui-look/preview.png)
 
@@ -33,5 +34,5 @@ To go back to your previous layout, press `ctrl-shift-l` or pick it under Settin
 | `tui-look/mods/tui-look-tabs` | The tab strip and the Files / Changes toggles |
 | `tui-look/RECIPE.md` | The brief to rebuild it from scratch |
 
-The sidebar runs `git rev-parse` in each space's folder to nest worktrees, `hc get` plus a read of `~/.claude/sessions/` to show Claude Code session IDs, and `lsof` and `ps` every 10 seconds for the resources and ports.
+The sidebar runs `git rev-parse` in each space's folder to nest worktrees, `hc get` plus a read of `~/.claude/sessions/` to show Claude Code session IDs, and `lsof`, `ps` and `footprint` every 10 seconds for the resources and ports.
 Nothing reaches the network.

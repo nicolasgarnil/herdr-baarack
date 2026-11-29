@@ -2,6 +2,7 @@
 
 A Herdr app layout that looks like the herdr terminal UI: one monospace font, flat rows, and the TUI's status symbols (○ ◐ ✓ ×) on every space, agent and tab.
 Spaces and agents share a left sidebar, tabs sit in a thin strip on top, panes are split by 1px lines with no cards or headers, and Files and Changes open in a panel on the right.
+Each space shows what it runs beyond its agents (memory, CPU, server ports), colored when it runs high.
 
 ![TUI Look](preview.png)
 
@@ -95,7 +96,8 @@ Herdr App 0.1.18, herdr-core 0.1.22.
 It uses `spaces`, `panes`, `agents`, `theme`, `run` (`space.select`, `space.new`, `app.palette`, `agent.focus`, `layout.toggle`), `openOverlay` (the shipped `menu`), `setAgentOrder`, `exec`, `hc`, `home`, `readTextFile`, and `.frames()` for the spinner.
 Worktrees: `git rev-parse --path-format=absolute --git-common-dir --show-toplevel` in each space's first terminal folder (on the space's machine); a space whose top level plus `/.git` isn't its common Git folder is a worktree, and it nests under the space whose top level plus `/.git` is.
 Session IDs: `hc get <address> --json` gives the terminal's `foreground.pid`; Claude Code writes `~/.claude/sessions/<pid>.json` with its `sessionId`.
-Resources: one `sh -c` run of `lsof -nP -a -d cwd -Fpn` (every process's working folder), `lsof -nP -iTCP -sTCP:LISTEN -Fpn` (listening ports) and `ps -A -o pid=,%cpu=,rss=,args=`, about 0.4 seconds on a busy Mac. `RESTING` and `resting()` decide what counts as an agent's own; `WARN` and `HIGH` hold the thresholds.
+Resources: one `sh -c` run of `lsof -nP -a -d cwd -Fpn` (every process's working folder), `lsof -nP -iTCP -sTCP:LISTEN -Fpn` (listening ports) and `ps -A -o pid=,%cpu=,rss=,args=`, about 0.4 seconds on a busy Mac.
+Then `footprint -p <pid> …` for the processes that count (at most 200, about 50 ms): macOS compresses memory under pressure and RSS leaves the compressed part out, so a process holding 1.3 GB can show as 8 MB in `ps`; `footprint` gives the same number as Activity Monitor. Where `footprint` doesn't exist, RSS stays. `RESTING` and `resting()` decide what counts as an agent's own; `WARN` and `HIGH` hold the thresholds.
 
 `mods/tui-look-tabs/main.js`: uses `spaces`, `panes`, `layout`, `window`, `theme`, `run` (`tab.select`, `tab.rename`, `tab.close`, `tab.new`, `layout.select`, `layout.show`, `layout.hide`) and `openOverlay` (the shipped `menu`).
 The per-space panel memory is in its `localStorage` under `panels`.
@@ -123,6 +125,7 @@ Shipped mods used: `workspace-status`, `menu`.
 - Dragging the line between spaces and agents resizes them, and the sizes survive a restart.
 - An agent waiting for your answer shows × under needs attention; a working one spins ◐ under working; a finished one shows a green ✓ under idle until you look at it.
 - A Claude Code agent's second line shows 8 characters of its session ID, and clicking them puts the full ID on the clipboard.
+- A process holding 1.3 GB shows `1.3G` in yellow even when macOS has compressed it.
 - A server started in a worktree shows its memory and port on that worktree's row within 10 seconds, and clicking the port opens it; a worktree with only its agent shows nothing.
 - Memory past 1 GB is yellow and past 2 GB red.
 - Tab names follow the agent's live title, with no numbers, and the shown tab is filled with the accent color.

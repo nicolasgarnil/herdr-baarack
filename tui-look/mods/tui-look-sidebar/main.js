@@ -31,6 +31,15 @@ function resting(args) {
 }
 // Warning thresholds, for what's running beyond the resting processes.
 const WARN = { rss: 1024 * 1024, cpu: 50 }, HIGH = { rss: 2 * 1024 * 1024, cpu: 150 };
+// macOS compresses memory under pressure, and ps's RSS leaves the compressed part out;
+// footprint reports what Activity Monitor shows. Elsewhere, RSS stays.
+async function footprints(pids) {
+  if (!pids.length) return {};
+  const r = await exec("footprint", pids.slice(0, 200).flatMap((p) => ["-p", p]), { timeout: 5000 }).catch(() => null);
+  const out = {}, unit = { B: 1 / 1024, KB: 1, MB: 1024, GB: 1024 * 1024 };
+  for (const m of (r?.stdout ?? "").matchAll(/\[(\d+)\]:.*?Footprint: ([\d.]+) (B|KB|MB|GB)/g)) out[m[1]] = Number(m[2]) * unit[m[3]];
+  return out;
+}
 const size = (kb) => kb >= 1024 * 1024 ? `${(kb / 1024 / 1024).toFixed(1)}G` : `${Math.round(kb / 1024)}M`;
 
 function parseUsage(text) {
@@ -93,12 +102,16 @@ export default class TuiLookSidebar extends View {
         const dir = place(s, ps);
         return { id: s.id, dir: this.git[`|${dir}`]?.top ?? dir };
       }).filter((x) => x.dir && x.dir !== home() && x.dir !== "/").sort((a, b) => b.dir.length - a.dir.length);
-      const usage = {};
+      const counted = [];
       for (const [pid, dir] of Object.entries(cwd)) {
         const root = roots.find((x) => dir === x.dir || dir.startsWith(x.dir + "/"));
-        if (!root) continue;
         // A process with a port counts even when it looks like a helper: it's serving something.
-        if (!stat[pid] || (stat[pid].resting && !ports[pid])) continue;
+        if (root && stat[pid] && !(stat[pid].resting && !ports[pid])) counted.push([pid, root]);
+      }
+      const real = await footprints(counted.map(([pid]) => pid));
+      for (const [pid] of counted) if (real[pid] !== undefined) stat[pid].rss = real[pid];
+      const usage = {};
+      for (const [pid, root] of counted) {
         const u = (usage[root.id] ??= { cpu: 0, rss: 0, ports: new Set() });
         u.cpu += stat[pid].cpu; u.rss += stat[pid].rss;
         for (const port of ports[pid] ?? []) u.ports.add(port);
