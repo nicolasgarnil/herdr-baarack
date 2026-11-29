@@ -5,6 +5,7 @@ A [Herdr](https://herdr.dev) app layout that looks like the herdr terminal UI: o
 ![TUI Look](tui-look/preview.png)
 
 - Spaces with their branches, and worktrees nested under their repository with `└─`.
+- What each space is running beyond its agents: memory and CPU, yellow or red when they get high, and the ports of any server (click to open it). Idle spaces show nothing.
 - Agents grouped into needs attention, working and idle, most recently active first, with each Claude Code agent's session ID (click to copy).
 - A thin tab strip named after each tab's agent, with its status symbol; working spins.
 - Panes split by 1px lines, no cards or headers.
@@ -32,5 +33,5 @@ To go back to your previous layout, press `ctrl-shift-l` or pick it under Settin
 | `tui-look/mods/tui-look-tabs` | The tab strip and the Files / Changes toggles |
 | `tui-look/RECIPE.md` | The brief to rebuild it from scratch |
 
-The sidebar runs `git rev-parse` in each space's folder to nest worktrees, and `hc get` plus a read of `~/.claude/sessions/` to show Claude Code session IDs.
+The sidebar runs `git rev-parse` in each space's folder to nest worktrees, `hc get` plus a read of `~/.claude/sessions/` to show Claude Code session IDs, and `lsof` and `ps` every 10 seconds for the resources and ports.
 Nothing reaches the network.

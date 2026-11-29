@@ -16,6 +16,47 @@ const GROUPS = [
   { label: "idle", has: (s) => s !== "blocked" && s !== "working", tone: (t) => t.dim },
 ];
 
+// One shell run per refresh: every process's folder, every listening TCP port, and
+// each process's CPU and memory. Usage is credited to the space whose folder holds
+// the process's working folder, so a detached Gradle daemon or server still counts.
+const USAGE = 'lsof -nP -a -d cwd -Fpn 2>/dev/null; echo ---; lsof -nP -iTCP -sTCP:LISTEN -Fpn 2>/dev/null; echo ---; ps -A -o pid=,%cpu=,rss=,args=';
+// What every agent's folder has anyway: the agent, its shells, its MCP servers and small
+// helpers. A space with only these is idle and shows nothing.
+const RESTING = /^(claude|codex|zsh|-?zsh|bash|-?bash|sh|fish|caffeinate|sleep|login|tmux|less|tail|cat)$/;
+function resting(args) {
+  const words = args.split(/\s+/), exe = words[0].split("/").pop();
+  if (RESTING.test(exe)) return true;
+  // MCP servers, however they're launched (npx, npm exec, node, uvx, python).
+  return /\bmcp\b|mcp-server|-mcp\b|server-mcp|\bnpm exec\b/i.test(args) && !/gradle|bootRun|vite|next|webpack/i.test(args);
+}
+// Warning thresholds, for what's running beyond the resting processes.
+const WARN = { rss: 1024 * 1024, cpu: 50 }, HIGH = { rss: 2 * 1024 * 1024, cpu: 150 };
+const size = (kb) => kb >= 1024 * 1024 ? `${(kb / 1024 / 1024).toFixed(1)}G` : `${Math.round(kb / 1024)}M`;
+
+function parseUsage(text) {
+  const [cwds = "", listens = "", stats = ""] = text.split("\n---\n");
+  const cwd = {}, ports = {}, stat = {};
+  let pid = null;
+  for (const l of cwds.split("\n")) {
+    if (l[0] === "p") pid = l.slice(1);
+    else if (l[0] === "n" && pid) cwd[pid] = l.slice(1);
+  }
+  pid = null;
+  for (const l of listens.split("\n")) {
+    if (l[0] === "p") pid = l.slice(1);
+    else if (l[0] === "n" && pid) {
+      const port = Number(l.slice(l.lastIndexOf(":") + 1));
+      // 49152 and up is the system's temporary range: agents' own helper sockets, not servers.
+      if (port && port < 49152) (ports[pid] ??= new Set()).add(port);
+    }
+  }
+  for (const l of stats.split("\n")) {
+    const m = /^\s*(\d+)\s+([\d.]+)\s+(\d+)\s+(.*)$/.exec(l);
+    if (m) stat[m[1]] = { cpu: Number(m[2]) || 0, rss: Number(m[3]) || 0, resting: resting(m[4]) };
+  }
+  return { cwd, ports, stat };
+}
+
 function place(s, ps) {
   const tabs = new Set(s.tabs.map((c) => c.id));
   return ps.find((p) => tabs.has(p.tab) && p.cwd)?.cwd || s.folder;
@@ -29,6 +70,7 @@ export default class TuiLookSidebar extends View {
     this.git = {}; // "machine|folder" -> { common, top } or null
     this.sessions = {}; // agent address -> Claude Code session id
     if (checking()) return;
+    this.usage = {}; // space id -> { cpu, rss, ports: number[] }
     if (this.section === "agents") {
       this.findSessions(cx);
       cx.timer.every(15000, (cx) => this.findSessions(cx));
@@ -36,6 +78,52 @@ export default class TuiLookSidebar extends View {
     }
     this.refresh(cx);
     cx.timer.every(20000, (cx) => this.refresh(cx));
+    this.measure(cx);
+    cx.timer.every(10000, (cx) => this.measure(cx));
+  }
+
+  // Each local space's folder: its Git top level when known, else its first terminal's folder.
+  measure(cx) {
+    cx.spawn(async (cx) => {
+      let r;
+      try { r = await exec("sh", ["-c", USAGE], { timeout: 8000 }); } catch { return; }
+      const { cwd, ports, stat } = parseUsage(r.stdout);
+      const ps = panes();
+      const roots = spaces().filter((s) => !s.machine).map((s) => {
+        const dir = place(s, ps);
+        return { id: s.id, dir: this.git[`|${dir}`]?.top ?? dir };
+      }).filter((x) => x.dir && x.dir !== home() && x.dir !== "/").sort((a, b) => b.dir.length - a.dir.length);
+      const usage = {};
+      for (const [pid, dir] of Object.entries(cwd)) {
+        const root = roots.find((x) => dir === x.dir || dir.startsWith(x.dir + "/"));
+        if (!root) continue;
+        // A process with a port counts even when it looks like a helper: it's serving something.
+        if (!stat[pid] || (stat[pid].resting && !ports[pid])) continue;
+        const u = (usage[root.id] ??= { cpu: 0, rss: 0, ports: new Set() });
+        u.cpu += stat[pid].cpu; u.rss += stat[pid].rss;
+        for (const port of ports[pid] ?? []) u.ports.add(port);
+      }
+      for (const u of Object.values(usage)) u.ports = [...u.ports].sort((a, b) => a - b);
+      this.usage = usage;
+      cx.notify();
+    });
+  }
+
+  // What's running beyond the agent itself: memory and CPU (yellow past WARN, red past
+  // HIGH), and listening ports (click one to open it in the browser). Idle: nothing.
+  usageTags(t, id) {
+    const u = this.usage[id];
+    // Too small to matter: under 100 MB, nearly no CPU, and no server.
+    if (!u || (!u.ports.length && u.rss < 100 * 1024 && u.cpu < 5)) return [];
+    const level = (v, k) => v >= HIGH[k] ? t.blocked : v >= WARN[k] ? t.working : t.dim;
+    const tags = [div().flex_none().pl(6).text_color(level(u.rss, "rss")).child(size(u.rss))];
+    if (u.cpu >= 5) tags.push(div().flex_none().pl(4).text_color(level(u.cpu, "cpu")).child(`${Math.round(u.cpu)}%`));
+    for (const port of u.ports.slice(0, 3)) tags.push(div().id(`port-${id}-${port}`).flex_none().pl(6).text_color(t.ansi2)
+      .hover((s) => s.text_color(t.foreground)).on_mouse_down("left", stop)
+      .on_click((_e, cx) => { cx.stop_propagation(); cx.open_url(`http://localhost:${port}`); })
+      .child(`:${port}`));
+    if (u.ports.length > 3) tags.push(div().flex_none().pl(4).text_color(t.dim).child(`+${u.ports.length - 3}`));
+    return tags;
   }
 
   refresh(cx) {
@@ -107,13 +195,15 @@ export default class TuiLookSidebar extends View {
       .when(sel, (el) => el.bg(t.raised)).hover((st) => st.bg(sel ? t.raised : t.hover));
     if (child) {
       return base.h(ROW).child(div().w(14).flex_none()).child(div().w(28).flex_none().text_color(t.dim).child("└─"))
-        .child(this.glyph(t, s.status)).child(div().flex_1().min_w(0).truncate().text_color(sel ? t.foreground : t.muted).child(s.branch || s.name));
+        .child(this.glyph(t, s.status)).child(div().flex_1().min_w(0).truncate().text_color(sel ? t.foreground : t.muted).child(s.branch || s.name))
+        .children(this.usageTags(t, s.id));
     }
     return base.child(v_flex().flex_1().min_w(0)
       .child(h_flex().h(ROW).items_center().child(this.glyph(t, s.status))
         .child(div().pl(1).flex_1().min_w(0).truncate().text_color(sel ? t.foreground : t.muted).child(s.name)))
-      .when(Boolean(s.branch), (el) => el.child(h_flex().h(ROW).child(div().w(14).flex_none())
-        .child(div().pl(1).flex_1().min_w(0).truncate().text_color(sel ? t.accent : t.dim).child(s.branch)))));
+      .when(Boolean(s.branch) || this.usageTags(t, s.id).length > 0, (el) => el.child(h_flex().h(ROW).min_w(0).child(div().w(14).flex_none())
+        .child(div().pl(1).flex_1().min_w(0).truncate().text_color(sel ? t.accent : t.dim).child(s.branch ?? ""))
+        .children(this.usageTags(t, s.id)))));
   }
 
   agentRow(t, a) {

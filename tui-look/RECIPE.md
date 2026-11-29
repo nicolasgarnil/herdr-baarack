@@ -15,6 +15,8 @@ Everything uses JetBrains Mono at 13px, on the theme's `background`.
 - The top block, **spaces**, starts 30px down to clear the window buttons.
   A dim lowercase `spaces` header, then one row per space: its status symbol and name on a 19px line, and its Git branch on a second 19px line (dim, or `accent` when the space is selected).
   A worktree space is nested right under the space of the repository it belongs to, on one line: an indent, a dim `└─`, its symbol, and its branch.
+  At the right of a space's branch line (or a worktree's only line), what the space runs beyond its agents: memory (`180M`, `1.4G`), CPU when it's 5% or more (`63%`), and up to three listening ports in `ansi2` (`:8080`), with `+N` for more.
+  Memory is `dim`, `working` from 1 GB and `blocked` from 2 GB; CPU is `dim`, `working` from 50% and `blocked` from 150%.
   The selected space has a `raised` background; others show `hover` under the pointer.
   At the bottom, `new` on the left and `● menu` (the dot in `accent`) on the right.
 - The bottom block, **agents**, has a dim `agents` header with the total count on the right, then three groups, each with an 11px label in its own color and a count: **needs attention** (`blocked`), **working** (`working`), **idle** (`dim`).
@@ -52,6 +54,11 @@ Status symbols, the same everywhere:
 
 A space shows its most urgent agent's status, as Herdr reports it.
 
+Resources and ports are credited to a space by working folder: every process whose working folder is inside the space's Git top level (else its first terminal's folder) counts, so a Gradle daemon or a server an agent started and left behind shows under its worktree even after the agent finished.
+Agents and what always runs with them don't count: Claude Code, Codex, shells, MCP servers, `caffeinate`, `sleep` and pagers. A space with nothing else shows nothing, and so does one using under 100 MB and 5% CPU with no port.
+A process listening on a port always counts. Ports from 49152 up, the system's temporary range, are left out: agents keep helper sockets there.
+Clicking a port opens `http://localhost:<port>`. Spaces on other machines show no resources.
+
 Agents are grouped by what they need from you: blocked agents in **needs attention**, working agents in **working**, and everything else, done included, in **idle**.
 A done agent keeps its green ✓ in idle until you look at it.
 In each group, pinned agents come first, then the most recently changed (`seq`, highest first).
@@ -70,7 +77,7 @@ Tabs have no numbers.
 
 The open panel (files, changes or none) is remembered per space: switching spaces shows that space's choice, and a space you never opened one in shows none.
 
-The spaces block reads each space's Git folder every 20 seconds to nest worktrees; the agents block reads session IDs every 15 seconds.
+The spaces block reads each space's Git folder every 20 seconds to nest worktrees, and processes every 10 seconds; the agents block reads session IDs every 15 seconds.
 Nothing else polls: the spinner is a native animation, not a timer.
 
 ## Built from
@@ -88,6 +95,7 @@ Herdr App 0.1.18, herdr-core 0.1.22.
 It uses `spaces`, `panes`, `agents`, `theme`, `run` (`space.select`, `space.new`, `app.palette`, `agent.focus`, `layout.toggle`), `openOverlay` (the shipped `menu`), `setAgentOrder`, `exec`, `hc`, `home`, `readTextFile`, and `.frames()` for the spinner.
 Worktrees: `git rev-parse --path-format=absolute --git-common-dir --show-toplevel` in each space's first terminal folder (on the space's machine); a space whose top level plus `/.git` isn't its common Git folder is a worktree, and it nests under the space whose top level plus `/.git` is.
 Session IDs: `hc get <address> --json` gives the terminal's `foreground.pid`; Claude Code writes `~/.claude/sessions/<pid>.json` with its `sessionId`.
+Resources: one `sh -c` run of `lsof -nP -a -d cwd -Fpn` (every process's working folder), `lsof -nP -iTCP -sTCP:LISTEN -Fpn` (listening ports) and `ps -A -o pid=,%cpu=,rss=,args=`, about 0.4 seconds on a busy Mac. `RESTING` and `resting()` decide what counts as an agent's own; `WARN` and `HIGH` hold the thresholds.
 
 `mods/tui-look-tabs/main.js`: uses `spaces`, `panes`, `layout`, `window`, `theme`, `run` (`tab.select`, `tab.rename`, `tab.close`, `tab.new`, `layout.select`, `layout.show`, `layout.hide`) and `openOverlay` (the shipped `menu`).
 The per-space panel memory is in its `localStorage` under `panels`.
@@ -99,6 +107,7 @@ Shipped mods used: `workspace-status`, `menu`.
 
 - The panel's `files` and `changes` children need `better-files` and `better-changes` installed; without them those blocks are empty.
   To use Herdr's own panels instead, point them at the shipped `files` and `changes`.
+- Resources need `lsof` and `ps`, so they're local only, and attribution is by working folder: a process started elsewhere and pointed at the worktree (an IDE run) only counts if its working folder is inside it. A shared Gradle daemon sits in `~/.gradle` and counts nowhere.
 - Session IDs need Claude Code's `~/.claude/sessions/<pid>.json` files, which only exist on this computer: agents on other machines, and agents other than Claude Code, show none.
 - Handlers or `.id()` on rows inside a `v_virtual_list` stop the rows from drawing, and `herdr-app check` doesn't catch it, because it doesn't draw deferred rows.
   Neither mod here uses a virtual list, but keep it in mind before adding one.
@@ -114,6 +123,8 @@ Shipped mods used: `workspace-status`, `menu`.
 - Dragging the line between spaces and agents resizes them, and the sizes survive a restart.
 - An agent waiting for your answer shows × under needs attention; a working one spins ◐ under working; a finished one shows a green ✓ under idle until you look at it.
 - A Claude Code agent's second line shows 8 characters of its session ID, and clicking them puts the full ID on the clipboard.
+- A server started in a worktree shows its memory and port on that worktree's row within 10 seconds, and clicking the port opens it; a worktree with only its agent shows nothing.
+- Memory past 1 GB is yellow and past 2 GB red.
 - Tab names follow the agent's live title, with no numbers, and the shown tab is filled with the accent color.
 - `files` and `changes` open and close the right panel, and each space reopens the panel it last had.
 - With the sidebar folded on macOS, the tab strip clears the window buttons.
