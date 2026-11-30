@@ -2,7 +2,7 @@
 // glyphs, two-line rows (name, then branch or program), worktrees nested with └─.
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { spaces, panes, agents, run, openOverlay, exec, theme, setAgentOrder, checking, props, hc, home, readTextFile } from "herdr";
+import { spaces, panes, agents, run, openOverlay, exec, theme, setAgentOrder, checking, props, hc, home, readTextFile, window } from "herdr";
 
 const ROW = 19;
 const SPIN = ["◐", "◓", "◑", "◒"];
@@ -40,6 +40,10 @@ async function footprints(pids) {
   for (const m of (r?.stdout ?? "").matchAll(/\[(\d+)\]:.*?Footprint: ([\d.]+) (B|KB|MB|GB)/g)) out[m[1]] = Number(m[2]) * unit[m[3]];
   return out;
 }
+// Polling stops while the window isn't on screen (minimized, hidden, covered, another
+// desktop, display asleep); render catches up as soon as it's back.
+const onScreen = () => window()?.visible !== false;
+const EVERY = { usage: 10000, sessions: 15000, git: 20000 };
 const size = (kb) => kb >= 1024 * 1024 ? `${(kb / 1024 / 1024).toFixed(1)}G` : `${Math.round(kb / 1024)}M`;
 
 function parseUsage(text) {
@@ -82,17 +86,27 @@ export default class TuiLookSidebar extends View {
     this.usage = {}; // space id -> { cpu, rss, ports: number[] }
     if (this.section === "agents") {
       this.findSessions(cx);
-      cx.timer.every(15000, (cx) => this.findSessions(cx));
+      cx.timer.every(EVERY.sessions, (cx) => { if (onScreen()) this.findSessions(cx); });
       return;
     }
     this.refresh(cx);
-    cx.timer.every(20000, (cx) => this.refresh(cx));
+    cx.timer.every(EVERY.git, (cx) => { if (onScreen()) this.refresh(cx); });
     this.measure(cx);
-    cx.timer.every(10000, (cx) => this.measure(cx));
+    cx.timer.every(EVERY.usage, (cx) => { if (onScreen()) this.measure(cx); });
+  }
+
+  // Back on screen after a pause: refresh whatever went stale meanwhile, once.
+  catchUp(cx) {
+    if (checking() || !onScreen()) return;
+    const now = Date.now(), stale = (k, at) => now - (at ?? 0) > EVERY[k] + 1000;
+    if (this.section === "agents") { if (stale("sessions", this.sessionsAt)) this.findSessions(cx); return; }
+    if (stale("git", this.gitAt)) this.refresh(cx);
+    if (stale("usage", this.usageAt)) this.measure(cx);
   }
 
   // Each local space's folder: its Git top level when known, else its first terminal's folder.
   measure(cx) {
+    this.usageAt = Date.now();
     cx.spawn(async (cx) => {
       let r;
       try { r = await exec("sh", ["-c", USAGE], { timeout: 8000 }); } catch { return; }
@@ -140,6 +154,7 @@ export default class TuiLookSidebar extends View {
   }
 
   refresh(cx) {
+    this.gitAt = Date.now();
     cx.spawn(async (cx) => {
       const ps = panes();
       for (const s of spaces()) {
@@ -159,6 +174,7 @@ export default class TuiLookSidebar extends View {
   // Claude Code records each running session in ~/.claude/sessions/<pid>.json;
   // the core knows the pid of the program in front of each terminal.
   findSessions(cx) {
+    this.sessionsAt = Date.now();
     cx.spawn(async (cx) => {
       const next = {};
       for (const a of agents()) {
@@ -238,7 +254,8 @@ export default class TuiLookSidebar extends View {
             .child(` · ${this.sessions[a.address].slice(0, 8)}`)))));
   }
 
-  render() {
+  render(cx) {
+    this.catchUp(cx);
     const t = theme();
     const header = (left, right) => h_flex().h(ROW).px(10).justify_between().text_color(t.dim).child(left).when(Boolean(right), (el) => el.child(right));
     const link = (id, label, action) => div().id(id).on_mouse_down("left", stop).on_click(action).hover((s) => s.text_color(t.foreground)).child(label);

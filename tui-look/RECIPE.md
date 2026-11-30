@@ -79,6 +79,7 @@ Tabs have no numbers.
 The open panel (files, changes or none) is remembered per space: switching spaces shows that space's choice, and a space you never opened one in shows none.
 
 The spaces block reads each space's Git folder every 20 seconds to nest worktrees, and processes every 10 seconds; the agents block reads session IDs every 15 seconds.
+All three pause while the window isn't on screen (minimized, hidden, fully covered, on another desktop, display asleep: `window().visible` is false), and whatever went stale refreshes as soon as it's back.
 Nothing else polls: the spinner is a native animation, not a timer.
 
 ## Built from
@@ -125,6 +126,7 @@ Shipped mods used: `workspace-status`, `menu`.
 - Dragging the line between spaces and agents resizes them, and the sizes survive a restart.
 - An agent waiting for your answer shows × under needs attention; a working one spins ◐ under working; a finished one shows a green ✓ under idle until you look at it.
 - A Claude Code agent's second line shows 8 characters of its session ID, and clicking them puts the full ID on the clipboard.
+- With the window minimized, no `lsof`, `ps`, `footprint`, `hc` or `git` runs; on return the numbers refresh at once.
 - A process holding 1.3 GB shows `1.3G` in yellow even when macOS has compressed it.
 - A server started in a worktree shows its memory and port on that worktree's row within 10 seconds, and clicking the port opens it; a worktree with only its agent shows nothing.
 - Memory past 1 GB is yellow and past 2 GB red.
