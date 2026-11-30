@@ -75,7 +75,7 @@ function place(s, ps) {
   return ps.find((p) => tabs.has(p.tab) && p.cwd)?.cwd || s.folder;
 }
 
-export default class ShornSidebar extends View {
+export default class BaarackSidebar extends View {
   // Two copies, one per layout block, so the column's divider resizes them:
   // props.section is "spaces" or "agents".
   init(p, cx) {

@@ -27,7 +27,7 @@
       "max": 480,
       "children": [
         {
-          "id": "shorn-spaces",
+          "id": "baarack-spaces",
           "type": "block",
           "window_drag": true,
           "min": 80,
@@ -35,21 +35,21 @@
             "weight": 1
           },
           "content": {
-            "mod": "shorn-sidebar",
+            "mod": "baarack-sidebar",
             "props": {
               "section": "spaces"
             }
           }
         },
         {
-          "id": "shorn-agents",
+          "id": "baarack-agents",
           "type": "block",
           "min": 80,
           "size": {
             "weight": 1
           },
           "content": {
-            "mod": "shorn-sidebar",
+            "mod": "baarack-sidebar",
             "props": {
               "section": "agents"
             }
@@ -75,7 +75,7 @@
           },
           "window_drag": true,
           "content": {
-            "mod": "shorn-tabs"
+            "mod": "baarack-tabs"
           }
         },
         {

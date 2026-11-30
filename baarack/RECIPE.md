@@ -1,10 +1,10 @@
-# Herdr Shorn
+# Baarack
 
 A Herdr app layout that looks like the herdr terminal UI: one monospace font, flat rows, and the TUI's status symbols (○ ◐ ✓ ×) on every space, agent and tab.
 Spaces and agents share a left sidebar, tabs sit in a thin strip on top, panes are split by 1px lines with no cards or headers, and Files and Changes open in a panel on the right.
 Each space shows what it runs beyond its agents (memory, CPU, server ports), colored when it runs high.
 
-![Herdr Shorn](preview.png)
+![Baarack](preview.png)
 
 ## What you see
 
@@ -86,21 +86,21 @@ Nothing else polls: the spinner is a native animation, not a timer.
 
 Herdr App 0.1.18, herdr-core 0.1.22.
 
-`layouts/herdr-shorn.json`, a row:
-- `sidebar`: a column with `divider {width 1, color border, hover accent}`, holding two blocks of the same mod with different props: `shorn-spaces` (`shorn-sidebar`, `{section: "spaces"}`, `window_drag`) and `shorn-agents` (`shorn-sidebar`, `{section: "agents"}`), each `weight 1`, `min 80`.
-- `work`: a column (`resizable: false`) with `tabs` (22px block, `shorn-tabs`, `window_drag`), `work-body` (a row with a 1px `border` divider), and `status` (24px block, `workspace-status`).
+`layouts/baarack.json`, a row:
+- `sidebar`: a column with `divider {width 1, color border, hover accent}`, holding two blocks of the same mod with different props: `baarack-spaces` (`baarack-sidebar`, `{section: "spaces"}`, `window_drag`) and `baarack-agents` (`baarack-sidebar`, `{section: "agents"}`), each `weight 1`, `min 80`.
+- `work`: a column (`resizable: false`) with `tabs` (22px block, `baarack-tabs`, `window_drag`), `work-body` (a row with a 1px `border` divider), and `status` (24px block, `workspace-status`).
 - `work-body` holds `main` (`{tab: "active"}`, background `border`, `pane: {gap 1, radius 0, background "background", veil 0.25, lone false}`) and `panel` (a hidden column holding the `panel-body` stack with children `files` → `better-files` and `changes` → `better-changes`).
 - Root: `titlebar: "none"`, `traffic_lights: [12, 12]`, `background: "background"`, `ui_font: "JetBrains Mono"`, `terminal_padding: [4, 8]`, root divider width 0.
 - No theme: it follows the person's own.
 
-`mods/shorn-sidebar/main.js`: one class, two roles by `props().section`.
+`mods/baarack-sidebar/main.js`: one class, two roles by `props().section`.
 It uses `spaces`, `panes`, `agents`, `theme`, `run` (`space.select`, `space.new`, `app.palette`, `agent.focus`, `layout.toggle`), `openOverlay` (the shipped `menu`), `setAgentOrder`, `exec`, `hc`, `home`, `readTextFile`, and `.frames()` for the spinner.
 Worktrees: `git rev-parse --path-format=absolute --git-common-dir --show-toplevel` in each space's first terminal folder (on the space's machine); a space whose top level plus `/.git` isn't its common Git folder is a worktree, and it nests under the space whose top level plus `/.git` is.
 Session IDs: `hc get <address> --json` gives the terminal's `foreground.pid`; Claude Code writes `~/.claude/sessions/<pid>.json` with its `sessionId`.
 Resources: one `sh -c` run of `lsof -nP -a -d cwd -Fpn` (every process's working folder), `lsof -nP -iTCP -sTCP:LISTEN -Fpn` (listening ports) and `ps -A -o pid=,%cpu=,rss=,args=`, about 0.4 seconds on a busy Mac.
 Then `footprint -p <pid> …` for the processes that count (at most 200, about 50 ms): macOS compresses memory under pressure and RSS leaves the compressed part out, so a process holding 1.3 GB can show as 8 MB in `ps`; `footprint` gives the same number as Activity Monitor. Where `footprint` doesn't exist, RSS stays. `RESTING` and `resting()` decide what counts as an agent's own; `WARN` and `HIGH` hold the thresholds.
 
-`mods/shorn-tabs/main.js`: uses `spaces`, `panes`, `layout`, `window`, `theme`, `run` (`tab.select`, `tab.rename`, `tab.close`, `tab.new`, `layout.select`, `layout.show`, `layout.hide`) and `openOverlay` (the shipped `menu`).
+`mods/baarack-tabs/main.js`: uses `spaces`, `panes`, `layout`, `window`, `theme`, `run` (`tab.select`, `tab.rename`, `tab.close`, `tab.new`, `layout.select`, `layout.show`, `layout.hide`) and `openOverlay` (the shipped `menu`).
 The per-space panel memory is in its `localStorage` under `panels`.
 
 Mods from elsewhere, installed separately: Better Files and Better Changes, from github.com/munza/herdr-mods.
