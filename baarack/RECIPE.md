@@ -16,7 +16,7 @@ Everything uses JetBrains Mono at 13px, on the theme's `background`.
 - The top block, **spaces**, starts 30px down to clear the window buttons.
   A dim lowercase `spaces` header, then one row per space: its status symbol and name on a 19px line, and its Git branch on a second 19px line (dim, or `accent` when the space is selected).
   A worktree space is nested right under the space of the repository it belongs to, on one line: an indent, a dim `└─`, its symbol, and its branch.
-  At the right of a space's branch line (or a worktree's only line), what the space runs beyond its agents: memory (`180M`, `1.4G`), CPU when it's 5% or more (`63%`), and up to three listening ports in `ansi2` (`:8080`), with `+N` for more.
+  At the right of a space's branch line (or its only line: a worktree, or a space with no branch, so a row never changes height), what the space runs beyond its agents: memory (`180M`, `1.4G`), CPU when it's 5% or more (`63%`), and up to three listening ports in `ansi2` (`:8080`), with `+N` for more.
   Memory is `dim`, `working` from 1 GB and `blocked` from 2 GB; CPU is `dim`, `working` from 50% and `blocked` from 150%.
   The selected space has a `raised` background; others show `hover` under the pointer.
   At the bottom, `new` on the left and `● menu` (the dot in `accent`) on the right.
@@ -97,7 +97,8 @@ Herdr App 0.1.18, herdr-core 0.1.22.
 It uses `spaces`, `panes`, `agents`, `theme`, `run` (`space.select`, `space.new`, `app.palette`, `agent.focus`, `layout.toggle`), `openOverlay` (the shipped `menu`), `setAgentOrder`, `exec`, `hc`, `home`, `readTextFile`, and `.frames()` for the spinner.
 Worktrees: `git rev-parse --path-format=absolute --git-common-dir --show-toplevel` in each space's first terminal folder (on the space's machine); a space whose top level plus `/.git` isn't its common Git folder is a worktree, and it nests under the space whose top level plus `/.git` is.
 Session IDs: `hc get <address> --json` gives the terminal's `foreground.pid`; Claude Code writes `~/.claude/sessions/<pid>.json` with its `sessionId`.
-Resources: one `sh -c` run of `lsof -nP -a -d cwd -Fpn` (every process's working folder), `lsof -nP -iTCP -sTCP:LISTEN -Fpn` (listening ports) and `ps -A -o pid=,%cpu=,rss=,args=`, about 0.4 seconds on a busy Mac.
+Resources: each refresh runs `ps -U "$(id -u)" -o pid=,%cpu=,rss=,args=` (your own processes) and `lsof -nP -iTCP -sTCP:LISTEN -Fpn` (listening ports) in one `sh -c`, about 0.09 seconds.
+Working folders are the expensive part (`lsof -d cwd` takes about 0.2 seconds for every process), so they're looked up only for processes that could count (not an agent's own helper, or serving a port) and haven't been seen before: `lsof -nP -a -d cwd -p <pids> -Fpn`, then remembered by process ID and command line until the process ends. Most refreshes look up none.
 Then `footprint -p <pid> …` for the processes that count (at most 200, about 50 ms): macOS compresses memory under pressure and RSS leaves the compressed part out, so a process holding 1.3 GB can show as 8 MB in `ps`; `footprint` gives the same number as Activity Monitor. Where `footprint` doesn't exist, RSS stays. `RESTING` and `resting()` decide what counts as an agent's own; `WARN` and `HIGH` hold the thresholds.
 
 `mods/baarack-tabs/main.js`: uses `spaces`, `panes`, `layout`, `window`, `theme`, `run` (`tab.select`, `tab.rename`, `tab.close`, `tab.new`, `layout.select`, `layout.show`, `layout.hide`) and `openOverlay` (the shipped `menu`).
@@ -110,6 +111,7 @@ Shipped mods used: `workspace-status`, `menu`.
 
 - The panel's `files` and `changes` children need `better-files` and `better-changes` installed; without them those blocks are empty.
   To use Herdr's own panels instead, point them at the shipped `files` and `changes`.
+- A process's folder is remembered from when it was first seen; one that changes folders afterwards stays credited to the old one until it restarts.
 - Resources need `lsof` and `ps`, so they're local only, and attribution is by working folder: a process started elsewhere and pointed at the worktree (an IDE run) only counts if its working folder is inside it. A shared Gradle daemon sits in `~/.gradle` and counts nowhere.
 - Session IDs need Claude Code's `~/.claude/sessions/<pid>.json` files, which only exist on this computer: agents on other machines, and agents other than Claude Code, show none.
 - Handlers or `.id()` on rows inside a `v_virtual_list` stop the rows from drawing, and `herdr-app check` doesn't catch it, because it doesn't draw deferred rows.

@@ -19,7 +19,10 @@ const GROUPS = [
 // One shell run per refresh: every process's folder, every listening TCP port, and
 // each process's CPU and memory. Usage is credited to the space whose folder holds
 // the process's working folder, so a detached Gradle daemon or server still counts.
-const USAGE = 'lsof -nP -a -d cwd -Fpn 2>/dev/null; echo ---; lsof -nP -iTCP -sTCP:LISTEN -Fpn 2>/dev/null; echo ---; ps -A -o pid=,%cpu=,rss=,args=';
+// Each refresh: your own processes (ps) and listening ports (lsof), both cheap. Working
+// folders, the expensive part, are looked up only for processes that could count and
+// haven't been seen before (see measure).
+const USAGE = 'ps -U "$(id -u)" -o pid=,%cpu=,rss=,args=; echo ---; lsof -nP -iTCP -sTCP:LISTEN -Fpn 2>/dev/null';
 // What every agent's folder has anyway: the agent, its shells, its MCP servers and small
 // helpers. A space with only these is idle and shows nothing.
 const RESTING = /^(claude|codex|zsh|-?zsh|bash|-?bash|sh|fish|caffeinate|sleep|login|tmux|less|tail|cat)$/;
@@ -47,14 +50,13 @@ const EVERY = { usage: 10000, sessions: 15000, git: 20000 };
 const size = (kb) => kb >= 1024 * 1024 ? `${(kb / 1024 / 1024).toFixed(1)}G` : `${Math.round(kb / 1024)}M`;
 
 function parseUsage(text) {
-  const [cwds = "", listens = "", stats = ""] = text.split("\n---\n");
-  const cwd = {}, ports = {}, stat = {};
-  let pid = null;
-  for (const l of cwds.split("\n")) {
-    if (l[0] === "p") pid = l.slice(1);
-    else if (l[0] === "n" && pid) cwd[pid] = l.slice(1);
+  const [stats = "", listens = ""] = text.split("\n---\n");
+  const ports = {}, stat = {};
+  for (const l of stats.split("\n")) {
+    const m = /^\s*(\d+)\s+([\d.]+)\s+(\d+)\s+(.*)$/.exec(l);
+    if (m) stat[m[1]] = { cpu: Number(m[2]) || 0, rss: Number(m[3]) || 0, args: m[4], resting: resting(m[4]) };
   }
-  pid = null;
+  let pid = null;
   for (const l of listens.split("\n")) {
     if (l[0] === "p") pid = l.slice(1);
     else if (l[0] === "n" && pid) {
@@ -63,11 +65,20 @@ function parseUsage(text) {
       if (port && port < 49152) (ports[pid] ??= new Set()).add(port);
     }
   }
-  for (const l of stats.split("\n")) {
-    const m = /^\s*(\d+)\s+([\d.]+)\s+(\d+)\s+(.*)$/.exec(l);
-    if (m) stat[m[1]] = { cpu: Number(m[2]) || 0, rss: Number(m[3]) || 0, resting: resting(m[4]) };
+  return { ports, stat };
+}
+
+// Working folders of these processes, one lsof for all of them.
+async function folders(pids) {
+  if (!pids.length) return {};
+  const r = await exec("lsof", ["-nP", "-a", "-d", "cwd", "-p", pids.join(","), "-Fpn"], { timeout: 8000 }).catch(() => null);
+  const out = {};
+  let pid = null;
+  for (const l of (r?.stdout ?? "").split("\n")) {
+    if (l[0] === "p") pid = l.slice(1);
+    else if (l[0] === "n" && pid) out[pid] = l.slice(1);
   }
-  return { cwd, ports, stat };
+  return out;
 }
 
 function place(s, ps) {
@@ -110,7 +121,21 @@ export default class BaarackSidebar extends View {
     cx.spawn(async (cx) => {
       let r;
       try { r = await exec("sh", ["-c", USAGE], { timeout: 8000 }); } catch { return; }
-      const { cwd, ports, stat } = parseUsage(r.stdout);
+      const { ports, stat } = parseUsage(r.stdout);
+      // A process could count if it isn't an agent's own helper, or if it serves a port.
+      // Its folder is remembered by pid and command line, so after the first refresh
+      // only new processes are looked up; processes that ended are forgotten.
+      const cache = (this.folderOf ??= new Map()), key = (pid) => `${pid} ${stat[pid].args}`;
+      const candidates = Object.keys(stat).filter((pid) => !stat[pid].resting || ports[pid]);
+      const unknown = candidates.filter((pid) => !cache.has(key(pid)));
+      if (unknown.length) {
+        const found = await folders(unknown.slice(0, 500));
+        for (const pid of unknown.slice(0, 500)) cache.set(key(pid), found[pid] ?? null);
+      }
+      const live = new Set(Object.keys(stat).map(key));
+      for (const k of cache.keys()) if (!live.has(k)) cache.delete(k);
+      const cwd = {};
+      for (const pid of candidates) { const dir = cache.get(key(pid)); if (dir) cwd[pid] = dir; }
       const ps = panes();
       const roots = spaces().filter((s) => !s.machine).map((s) => {
         const dir = place(s, ps);
@@ -120,7 +145,7 @@ export default class BaarackSidebar extends View {
       for (const [pid, dir] of Object.entries(cwd)) {
         const root = roots.find((x) => dir === x.dir || dir.startsWith(x.dir + "/"));
         // A process with a port counts even when it looks like a helper: it's serving something.
-        if (root && stat[pid] && !(stat[pid].resting && !ports[pid])) counted.push([pid, root]);
+        if (root) counted.push([pid, root]);
       }
       const real = await footprints(counted.map(([pid]) => pid));
       for (const [pid] of counted) if (real[pid] !== undefined) stat[pid].rss = real[pid];
@@ -227,11 +252,14 @@ export default class BaarackSidebar extends View {
         .child(this.glyph(t, s.status)).child(div().flex_1().min_w(0).truncate().text_color(sel ? t.foreground : t.muted).child(s.branch || s.name))
         .children(this.usageTags(t, s.id));
     }
+    // The numbers go on the branch line; a space with no branch has one line, so they
+    // go beside its name and the row never changes height.
     return base.child(v_flex().flex_1().min_w(0)
-      .child(h_flex().h(ROW).items_center().child(this.glyph(t, s.status))
-        .child(div().pl(1).flex_1().min_w(0).truncate().text_color(sel ? t.foreground : t.muted).child(s.name)))
-      .when(Boolean(s.branch) || this.usageTags(t, s.id).length > 0, (el) => el.child(h_flex().h(ROW).min_w(0).child(div().w(14).flex_none())
-        .child(div().pl(1).flex_1().min_w(0).truncate().text_color(sel ? t.accent : t.dim).child(s.branch ?? ""))
+      .child(h_flex().h(ROW).items_center().min_w(0).child(this.glyph(t, s.status))
+        .child(div().pl(1).flex_1().min_w(0).truncate().text_color(sel ? t.foreground : t.muted).child(s.name))
+        .when(!s.branch, (el) => el.children(this.usageTags(t, s.id))))
+      .when(Boolean(s.branch), (el) => el.child(h_flex().h(ROW).min_w(0).child(div().w(14).flex_none())
+        .child(div().pl(1).flex_1().min_w(0).truncate().text_color(sel ? t.accent : t.dim).child(s.branch))
         .children(this.usageTags(t, s.id)))));
   }
 
