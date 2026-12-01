@@ -1,0 +1,16 @@
+Baarack
+Copyright 2026 Nicolás Garnil
+
+Licensed under the Apache License 2.0 (LICENSE), the license of the Herdr app.
+
+The three mods in baarack/mods are modified from mods that ship with the Herdr app
+(https://herdr.dev), version 0.1.18:
+
+- baarack/mods/baarack-spaces: from Herdr's `spaces` mod
+- baarack/mods/baarack-agents: from Herdr's `agents` mod
+- baarack/mods/baarack-tabs: from Herdr's `tabs` mod, including its window button icons (win-*.svg)
+
+Each mod's .upstream/main.js is Herdr's unmodified original, kept for merging Herdr's updates.
+Every change in each main.js is marked with a "Baarack:" comment, and the header at the top of
+each main.js says what was changed.
+baarack/layouts/baarack.json started as a copy of Herdr's shipped `main` layout.
