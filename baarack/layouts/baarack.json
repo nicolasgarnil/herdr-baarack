@@ -174,5 +174,6 @@
     12,
     16
   ],
-  "ui_font": "JetBrains Mono"
+  "ui_font": "JetBrains Mono",
+  "preview": "layouts/baarack.png"
 }

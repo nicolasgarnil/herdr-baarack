@@ -1,5 +1,5 @@
-// Baarack: a clone of Herdr's shipped `tabs` (cloned_from in mod.json; the untouched
-// original is in .upstream/main.js for merging Herdr's updates). Changes are marked
+// Baarack: a clone of Herdr's shipped `tabs` (the version is cloned_from in mod.json;
+// merge Herdr's updates against that version's original). Changes are marked
 // "Baarack:": the herdr TUI look. Flat full-height cells named after their agent, the
 // shown one filled with the accent, the status glyph after the name (working spins, ✓
 // done, × blocked), middle-click closes; on the right the space's name and plain-text

@@ -1,7 +1,7 @@
 // Agents in grouped or priority views; parents take their most urgent sub-agent's place.
 //
-// Baarack: a clone of Herdr's shipped `agents` (cloned_from in mod.json; the untouched
-// original is in .upstream/main.js for merging Herdr's updates). Changes are marked
+// Baarack: a clone of Herdr's shipped `agents` (the version is cloned_from in mod.json;
+// merge Herdr's updates against that version's original). Changes are marked
 // "Baarack:": the herdr TUI look (status glyphs, two flat 19px lines per agent: space and
 // title, then program and terminal address), lowercase headers, and the priority view's
 // sections needs attention / working / idle, with done counted as idle.

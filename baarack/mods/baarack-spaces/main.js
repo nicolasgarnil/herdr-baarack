@@ -3,8 +3,8 @@
 // its first terminal is in now, only where unusual: branch, ahead/behind. Agent state lives in the agents list, not here. Click to
 // switch, right-click for its menu, drag to reorder.
 //
-// Baarack: a clone of Herdr's shipped `spaces` (cloned_from in mod.json; the untouched
-// original is in .upstream/main.js for merging Herdr's updates). Its additions are
+// Baarack: a clone of Herdr's shipped `spaces` (the version is cloned_from in mod.json;
+// merge Herdr's updates against that version's original). Its additions are
 // marked "Baarack:": each row's agent status in place of its icon (working spins,
 // done ✓, blocked ×, idle ○, no agent ·; it replaces the avatar and branch icon) and
 // what the space runs beyond its agents (memory, CPU, ports; usage.js).

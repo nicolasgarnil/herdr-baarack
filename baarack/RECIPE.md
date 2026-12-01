@@ -58,14 +58,14 @@ Usage refreshes every 10 seconds and pauses while the window isn't on screen (`w
 Herdr App 0.1.18.
 
 `layouts/baarack.json`: `layout.clone` of Herdr's `main`, with:
-- Root: `ui_font: "JetBrains Mono"`, `background: "background"`, `terminal_padding: [4, 8]`.
+- Root: `ui_font: "JetBrains Mono"`, `preview: "layouts/baarack.png"` (the settings picture), `background: "background"`, `terminal_padding: [4, 8]`.
 - `spaces` → `baarack-spaces`, `agents` → `baarack-agents`, `tabs` → `baarack-tabs` at 22px.
 - `work-body`: padding 0, gap 0, `divider {width 1, color border}`.
 - `main`: background `border`, `pane: {gap 1, radius 0, background "background", veil 0.25, lone false}` (no header).
 - Shipped mods kept: `workspace-chrome` (header and footer), `files`, `changes`, `workspace-status`, and `menu`, `new-menu` (opened by the clones).
 
 `mods/baarack-spaces`, `mods/baarack-agents`, `mods/baarack-tabs`: `mod.clone` of `spaces`, `agents`, `tabs`.
-Each `.upstream/main.js` is the untouched original; every change in `main.js` is marked `Baarack:` and summed up in a header comment.
+Every change in `main.js` is marked `Baarack:` and summed up in a header comment.
 - Spaces: `row()` draws through a new `lines()` (19px lines, `└─`, addresses from `agents()`), `status()` draws the glyphs, `usageTags()` the usage; the header is lowercase 13px and the list has no side padding.
   `measure()` (every 10 s) passes each local space's Git top (Herdr's git info, which now keeps `top`) to `usage.js`.
 - `usage.js`: one `sh -c` with `ps -U "$(id -u)" -o pid=,%cpu=,rss=,args=` and `lsof -nP -iTCP -sTCP:LISTEN -Fpn`; working folders by `lsof -d cwd` only for processes not seen before (cached by pid and command line); `footprint -p` for memory as Activity Monitor shows it; agents' own helpers (`RESTING`: claude, codex, shells, MCP servers, caffeinate…) don't count; ports of 49152 and up are ignored.
@@ -74,7 +74,7 @@ Each `.upstream/main.js` is the untouched original; every change in `main.js` is
 
 ## Watch out
 
-- The clones are frozen at 0.1.18: a newer Herdr changes the shipped mods, not these. Merge with a three-way diff: `.upstream/main.js` (base), the new shipped `main.js`, and the clone; then replace `.upstream/main.js` and `cloned_from.version`.
+- The clones are frozen at 0.1.18: a newer Herdr changes the shipped mods, not these. Merge with a three-way diff: Herdr 0.1.18's shipped `main.js` (base), the new shipped one, and the clone; then bump `cloned_from.version`.
 - `mod.json` must exist before `main.js` when making a mod by hand, or Herdr docks the new mod into the shown layout.
 - Keep a clone's `main.js` one file: splitting it makes Herdr's updates harder to merge. New Baarack-only code goes in its own file (`usage.js`).
 - Usage needs `ps` and `lsof` (and `footprint` on macOS for compressed memory), so it's local only; a process counts by its working folder, so one started elsewhere and pointed at the worktree doesn't.

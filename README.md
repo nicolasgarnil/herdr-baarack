@@ -38,7 +38,7 @@ To go back to your previous layout, press `ctrl-shift-l` or pick it under Settin
 | `baarack/RECIPE.md` | The brief to rebuild it from scratch |
 
 The three mods are clones of Herdr's own, frozen at Herdr 0.1.18.
-Each keeps Herdr's untouched original in `.upstream/main.js`, and every change is marked `Baarack:`, so a newer Herdr can be merged in.
+Every change is marked `Baarack:` and summed up at the top of each `main.js`, so a newer Herdr can be merged in.
 
 The spaces list runs `git` in each space's folder (as Herdr's does), and `ps`, `lsof` and `footprint` every 10 seconds for the resources and ports, paused while the window is hidden.
 Nothing reaches the network.
