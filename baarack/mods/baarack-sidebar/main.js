@@ -2,12 +2,14 @@
 // glyphs, two-line rows (name, then branch or program), worktrees nested with └─.
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { spaces, panes, agents, run, openOverlay, exec, theme, setAgentOrder, checking, props, hc, home, readTextFile, window } from "herdr";
+import { spaces, panes, agents, run, openOverlay, exec, theme, setAgentOrder, checking, props, home, window } from "herdr";
 
 const ROW = 19;
 const SPIN = ["◐", "◓", "◑", "◒"];
 const clean = (s) => (s ?? "").replace(/^[^\p{L}\p{N}\p{Ps}\p{Pi}]+/u, "").replace(/^\[ [!.] \] /, "").trim();
 const stop = (_e, cx) => cx.stop_propagation();
+// A space's agents by terminal address (t14), as in the agents list.
+const addresses = (id) => { const l = agents().filter((a) => a.space === id).map((a) => a.address); return l.length ? ` · ${l.join(" ")}` : ""; };
 // The agents section's groups, in order. Anything else (no status yet) counts as idle.
 const GROUPS = [
   // Blocked: the agent is waiting for an answer from you. A finished one (done) is idle.
@@ -46,7 +48,7 @@ async function footprints(pids) {
 // Polling stops while the window isn't on screen (minimized, hidden, covered, another
 // desktop, display asleep); render catches up as soon as it's back.
 const onScreen = () => window()?.visible !== false;
-const EVERY = { usage: 10000, sessions: 15000, git: 20000 };
+const EVERY = { usage: 10000, git: 20000 };
 const size = (kb) => kb >= 1024 * 1024 ? `${(kb / 1024 / 1024).toFixed(1)}G` : `${Math.round(kb / 1024)}M`;
 
 function parseUsage(text) {
@@ -92,14 +94,9 @@ export default class BaarackSidebar extends View {
   init(p, cx) {
     this.section = (p ?? props())?.section === "agents" ? "agents" : "spaces";
     this.git = {}; // "machine|folder" -> { common, top } or null
-    this.sessions = {}; // agent address -> Claude Code session id
     if (checking()) return;
     this.usage = {}; // space id -> { cpu, rss, ports: number[] }
-    if (this.section === "agents") {
-      this.findSessions(cx);
-      cx.timer.every(EVERY.sessions, (cx) => { if (onScreen()) this.findSessions(cx); });
-      return;
-    }
+    if (this.section === "agents") return;
     this.refresh(cx);
     cx.timer.every(EVERY.git, (cx) => { if (onScreen()) this.refresh(cx); });
     this.measure(cx);
@@ -110,7 +107,7 @@ export default class BaarackSidebar extends View {
   catchUp(cx) {
     if (checking() || !onScreen()) return;
     const now = Date.now(), stale = (k, at) => now - (at ?? 0) > EVERY[k] + 1000;
-    if (this.section === "agents") { if (stale("sessions", this.sessionsAt)) this.findSessions(cx); return; }
+    if (this.section === "agents") return;
     if (stale("git", this.gitAt)) this.refresh(cx);
     if (stale("usage", this.usageAt)) this.measure(cx);
   }
@@ -196,28 +193,6 @@ export default class BaarackSidebar extends View {
     });
   }
 
-  // Claude Code records each running session in ~/.claude/sessions/<pid>.json;
-  // the core knows the pid of the program in front of each terminal.
-  findSessions(cx) {
-    this.sessionsAt = Date.now();
-    cx.spawn(async (cx) => {
-      const next = {};
-      for (const a of agents()) {
-        if (a.address.includes("/") || a.program?.key !== "claude") continue;
-        try {
-          const r = await hc(["get", a.address, "--json"]);
-          const pid = r.code === 0 ? JSON.parse(r.stdout).foreground?.pid : null;
-          if (!pid) continue;
-          const text = await readTextFile(`${home()}/.claude/sessions/${pid}.json`);
-          const id = text && JSON.parse(text).sessionId;
-          if (id) next[a.address] = id;
-        } catch {}
-      }
-      this.sessions = next;
-      cx.notify();
-    });
-  }
-
   glyph(t, status) {
     // As in the TUI: a finished agent is green.
     const tone = status === "done" ? t.ansi2 : t[status] ?? t.dim;
@@ -249,7 +224,8 @@ export default class BaarackSidebar extends View {
       .when(sel, (el) => el.bg(t.raised)).hover((st) => st.bg(sel ? t.raised : t.hover));
     if (child) {
       return base.h(ROW).child(div().w(14).flex_none()).child(div().w(28).flex_none().text_color(t.dim).child("└─"))
-        .child(this.glyph(t, s.status)).child(div().flex_1().min_w(0).truncate().text_color(sel ? t.foreground : t.muted).child(s.branch || s.name))
+        .child(this.glyph(t, s.status)).child(div().flex_shrink(1).min_w(0).truncate().text_color(sel ? t.foreground : t.muted).child(s.branch || s.name))
+        .child(div().pl(1).flex_none().text_color(t.dim).child(addresses(s.id))).child(div().flex_1())
         .children(this.usageTags(t, s.id));
     }
     // The numbers go on the branch line; a space with no branch has one line, so they
@@ -272,14 +248,12 @@ export default class BaarackSidebar extends View {
       .child(v_flex().flex_1().min_w(0)
         .child(h_flex().h(ROW).items_center().min_w(0).child(this.glyph(t, a.status))
           .child(div().pl(1).flex_shrink_0().max_w(150).truncate().text_color(a.focused ? t.foreground : t.muted).child(a.space_name))
-          .when(show, (el) => el.child(div().pl(1).flex_1().min_w(0).truncate().text_color(t.dim).child(` · ${title}`))))
+          .when(show, (el) => el.child(div().pl(1).flex_1().min_w(0).truncate().text_color(t.dim).child(` · ${title}`)))
+        )
         .child(h_flex().h(ROW).min_w(0).child(div().w(14).flex_none())
           .child(div().pl(1).flex_shrink_0().truncate().text_color(t.dim).child(a.pane_name ?? a.program.key))
-          .when(Boolean(this.sessions[a.address]), (el) => el.child(div().id(`sid-${a.address}`).pl(1).truncate().text_color(t.dim)
-            .hover((s) => s.text_color(t.foreground))
-            .on_mouse_down("left", stop)
-            .on_click((_e, cx) => { cx.stop_propagation(); cx.write_to_clipboard(this.sessions[a.address]); })
-            .child(` · ${this.sessions[a.address].slice(0, 8)}`)))));
+          // Its terminal address (t14), as hc and the commands name it.
+          .child(div().pl(1).flex_none().text_color(t.dim).child(` · ${a.address}`))));
   }
 
   render(cx) {

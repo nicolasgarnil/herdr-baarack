@@ -15,14 +15,14 @@ Everything uses JetBrains Mono at 13px, on the theme's `background`.
 
 - The top block, **spaces**, starts 30px down to clear the window buttons.
   A dim lowercase `spaces` header, then one row per space: its status symbol and name on a 19px line, and its Git branch on a second 19px line (dim, or `accent` when the space is selected).
-  A worktree space is nested right under the space of the repository it belongs to, on one line: an indent, a dim `└─`, its symbol, and its branch.
+  A worktree space is nested right under the space of the repository it belongs to, on one line: an indent, a dim `└─`, its symbol, its branch, and ` · ` plus its agents' terminal addresses (`t14`) in dim.
   At the right of a space's branch line (or its only line: a worktree, or a space with no branch, so a row never changes height), what the space runs beyond its agents: memory (`180M`, `1.4G`), CPU when it's 5% or more (`63%`), and up to three listening ports in `ansi2` (`:8080`), with `+N` for more.
   Memory is `dim`, `working` from 1 GB and `blocked` from 2 GB; CPU is `dim`, `working` from 50% and `blocked` from 150%.
   The selected space has a `raised` background; others show `hover` under the pointer.
   At the bottom, `new` on the left and `● menu` (the dot in `accent`) on the right.
 - The bottom block, **agents**, has a dim `agents` header with the total count on the right, then three groups, each with an 11px label in its own color and a count: **needs attention** (`blocked`), **working** (`working`), **idle** (`dim`).
   Empty groups are hidden.
-  Each agent is two 19px lines: its symbol, its space's name (at most 150px) and ` · ` plus its live title in dim; then its pane name or program (`claude`) and, for a Claude Code agent on this computer, ` · ` plus the first 8 characters of its session ID.
+  Each agent is two 19px lines: its symbol, its space's name (at most 150px) and ` · ` plus its live title in dim; then its pane name or program (`claude`) and ` · ` plus its terminal address (`t14`, `vps/t7` on another machine), the name `hc` and the commands use.
   The focused agent has a `raised` background.
   At the bottom right, `«` folds the sidebar.
 
@@ -37,7 +37,7 @@ When the sidebar is hidden on macOS, the strip starts 76px in to leave room for 
 Panes other than the selected one are veiled by 0.25.
 Terminal padding is 4px by 8px.
 
-**Right panel** (hidden at first, 420px, resizable from 280 to 900, `border` line on its left): a stack with Better Files and Better Changes.
+**Right panel** (hidden at first, 420px, resizable from 280 to 900, `border` line on its left): a stack with Herdr's shipped Files and Changes panels.
 
 **Status bar** (24px) at the bottom of the work column: Herdr's shipped `workspace-status`.
 
@@ -67,7 +67,7 @@ In each group, pinned agents come first, then the most recently changed (`seq`, 
 
 Clicks:
 - A space row selects the space; right-click opens Herdr's space menu.
-- An agent row focuses that agent; clicking its session ID copies the full ID instead.
+- An agent row focuses that agent.
 - `new` makes a space, `● menu` opens the command palette, `«` folds the sidebar.
 - A tab selects it; double-click renames it; middle-click closes it; right-click opens Herdr's tab menu.
 - `+` makes a tab.
@@ -78,8 +78,8 @@ Tabs have no numbers.
 
 The open panel (files, changes or none) is remembered per space: switching spaces shows that space's choice, and a space you never opened one in shows none.
 
-The spaces block reads each space's Git folder every 20 seconds to nest worktrees, and processes every 10 seconds; the agents block reads session IDs every 15 seconds.
-All three pause while the window isn't on screen (minimized, hidden, fully covered, on another desktop, display asleep: `window().visible` is false), and whatever went stale refreshes as soon as it's back.
+The spaces block reads each space's Git folder every 20 seconds to nest worktrees, and processes every 10 seconds; the agents block doesn't poll.
+Both pause while the window isn't on screen (minimized, hidden, fully covered, on another desktop, display asleep: `window().visible` is false), and whatever went stale refreshes as soon as it's back.
 Nothing else polls: the spinner is a native animation, not a timer.
 
 ## Built from
@@ -89,14 +89,13 @@ Herdr App 0.1.18, herdr-core 0.1.22.
 `layouts/baarack.json`, a row:
 - `sidebar`: a column with `divider {width 1, color border, hover accent}`, holding two blocks of the same mod with different props: `baarack-spaces` (`baarack-sidebar`, `{section: "spaces"}`, `window_drag`) and `baarack-agents` (`baarack-sidebar`, `{section: "agents"}`), each `weight 1`, `min 80`.
 - `work`: a column (`resizable: false`) with `tabs` (22px block, `baarack-tabs`, `window_drag`), `work-body` (a row with a 1px `border` divider), and `status` (24px block, `workspace-status`).
-- `work-body` holds `main` (`{tab: "active"}`, background `border`, `pane: {gap 1, radius 0, background "background", veil 0.25, lone false}`) and `panel` (a hidden column holding the `panel-body` stack with children `files` → `better-files` and `changes` → `better-changes`).
+- `work-body` holds `main` (`{tab: "active"}`, background `border`, `pane: {gap 1, radius 0, background "background", veil 0.25, lone false}`) and `panel` (a hidden column holding the `panel-body` stack with children `files` → `files` and `changes` → `changes`, Herdr's shipped mods).
 - Root: `titlebar: "none"`, `traffic_lights: [12, 12]`, `background: "background"`, `ui_font: "JetBrains Mono"`, `terminal_padding: [4, 8]`, root divider width 0.
 - No theme: it follows the person's own.
 
 `mods/baarack-sidebar/main.js`: one class, two roles by `props().section`.
-It uses `spaces`, `panes`, `agents`, `theme`, `run` (`space.select`, `space.new`, `app.palette`, `agent.focus`, `layout.toggle`), `openOverlay` (the shipped `menu`), `setAgentOrder`, `exec`, `hc`, `home`, `readTextFile`, and `.frames()` for the spinner.
+It uses `spaces`, `panes`, `agents`, `theme`, `run` (`space.select`, `space.new`, `app.palette`, `agent.focus`, `layout.toggle`), `openOverlay` (the shipped `menu`), `setAgentOrder`, `exec`, `home`, `window`, and `.frames()` for the spinner.
 Worktrees: `git rev-parse --path-format=absolute --git-common-dir --show-toplevel` in each space's first terminal folder (on the space's machine); a space whose top level plus `/.git` isn't its common Git folder is a worktree, and it nests under the space whose top level plus `/.git` is.
-Session IDs: `hc get <address> --json` gives the terminal's `foreground.pid`; Claude Code writes `~/.claude/sessions/<pid>.json` with its `sessionId`.
 Resources: each refresh runs `ps -U "$(id -u)" -o pid=,%cpu=,rss=,args=` (your own processes) and `lsof -nP -iTCP -sTCP:LISTEN -Fpn` (listening ports) in one `sh -c`, about 0.09 seconds.
 Working folders are the expensive part (`lsof -d cwd` takes about 0.2 seconds for every process), so they're looked up only for processes that could count (not an agent's own helper, or serving a port) and haven't been seen before: `lsof -nP -a -d cwd -p <pids> -Fpn`, then remembered by process ID and command line until the process ends. Most refreshes look up none.
 Then `footprint -p <pid> …` for the processes that count (at most 200, about 50 ms): macOS compresses memory under pressure and RSS leaves the compressed part out, so a process holding 1.3 GB can show as 8 MB in `ps`; `footprint` gives the same number as Activity Monitor. Where `footprint` doesn't exist, RSS stays. `RESTING` and `resting()` decide what counts as an agent's own; `WARN` and `HIGH` hold the thresholds.
@@ -104,16 +103,13 @@ Then `footprint -p <pid> …` for the processes that count (at most 200, about 5
 `mods/baarack-tabs/main.js`: uses `spaces`, `panes`, `layout`, `window`, `theme`, `run` (`tab.select`, `tab.rename`, `tab.close`, `tab.new`, `layout.select`, `layout.show`, `layout.hide`) and `openOverlay` (the shipped `menu`).
 The per-space panel memory is in its `localStorage` under `panels`.
 
-Mods from elsewhere, installed separately: Better Files and Better Changes, from github.com/munza/herdr-mods.
-Shipped mods used: `workspace-status`, `menu`.
+Shipped mods used: `files`, `changes`, `workspace-status`, `menu`.
 
 ## Watch out
 
-- The panel's `files` and `changes` children need `better-files` and `better-changes` installed; without them those blocks are empty.
-  To use Herdr's own panels instead, point them at the shipped `files` and `changes`.
+- The panel's `files` and `changes` blocks can point at other mods with the same roles, such as Better Files and Better Changes from github.com/munza/herdr-mods; `baarack-tabs` only toggles the stack children by id.
 - A process's folder is remembered from when it was first seen; one that changes folders afterwards stays credited to the old one until it restarts.
 - Resources need `lsof` and `ps`, so they're local only, and attribution is by working folder: a process started elsewhere and pointed at the worktree (an IDE run) only counts if its working folder is inside it. A shared Gradle daemon sits in `~/.gradle` and counts nowhere.
-- Session IDs need Claude Code's `~/.claude/sessions/<pid>.json` files, which only exist on this computer: agents on other machines, and agents other than Claude Code, show none.
 - Handlers or `.id()` on rows inside a `v_virtual_list` stop the rows from drawing, and `herdr-app check` doesn't catch it, because it doesn't draw deferred rows.
   Neither mod here uses a virtual list, but keep it in mind before adding one.
 - A spinner must be `.frames()`, never a timer that calls `cx.notify()`: every redraw of a mod redraws the whole window.
@@ -127,8 +123,8 @@ Shipped mods used: `workspace-status`, `menu`.
 - The sidebar lists every space with its symbol and branch, and a worktree space appears under its repository with `└─`.
 - Dragging the line between spaces and agents resizes them, and the sizes survive a restart.
 - An agent waiting for your answer shows × under needs attention; a working one spins ◐ under working; a finished one shows a green ✓ under idle until you look at it.
-- A Claude Code agent's second line shows 8 characters of its session ID, and clicking them puts the full ID on the clipboard.
-- With the window minimized, no `lsof`, `ps`, `footprint`, `hc` or `git` runs; on return the numbers refresh at once.
+- Each agent's second line ends with its terminal address, and each worktree row lists its agents' addresses.
+- With the window minimized, no `lsof`, `ps`, `footprint` or `git` runs; on return the numbers refresh at once.
 - A process holding 1.3 GB shows `1.3G` in yellow even when macOS has compressed it.
 - A server started in a worktree shows its memory and port on that worktree's row within 10 seconds, and clicking the port opens it; a worktree with only its agent shows nothing.
 - Memory past 1 GB is yellow and past 2 GB red.

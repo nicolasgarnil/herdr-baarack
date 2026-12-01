@@ -8,10 +8,10 @@ Each space also shows what it's running beyond its agents: memory, CPU and serve
 
 - Spaces with their branches, and worktrees nested under their repository with `└─`.
 - What each space is running beyond its agents: memory and CPU, yellow or red when they get high, and the ports of any server (click to open it). Idle spaces show nothing.
-- Agents grouped into needs attention, working and idle, most recently active first, with each Claude Code agent's session ID (click to copy).
+- Agents grouped into needs attention, working and idle, most recently active first, each with its terminal address (`t14`, as `hc` names it), also shown on its worktree's row.
 - A thin tab strip named after each tab's agent, with its status symbol; working spins.
 - Panes split by 1px lines, no cards or headers.
-- Files and Changes in a right panel, remembered per space.
+- Herdr's Files and Changes in a right panel, remembered per space.
 
 ## Install
 
@@ -21,8 +21,8 @@ In the Herdr app, ask your agent:
 
 It follows the steps in the app's `AGENTS.md`: it copies `layouts/baarack.json` and `mods/` into `~/.config/herdr-app/`, then switches to the layout.
 
-Baarack's Files and Changes panels use two mods by munza: [Better Files](https://github.com/munza/herdr-mods/tree/main/better-files) and [Better Changes](https://github.com/munza/herdr-mods/tree/main/better-changes).
-Install them too, or point the layout's `files` and `changes` blocks at Herdr's own `files` and `changes` mods.
+The Files and Changes panels are Herdr's own.
+To use munza's [Better Files](https://github.com/munza/herdr-mods/tree/main/better-files) and [Better Changes](https://github.com/munza/herdr-mods/tree/main/better-changes) instead, install them and point the layout's `files` and `changes` blocks at `better-files` and `better-changes`.
 
 To go back to your previous layout, press `ctrl-shift-l` or pick it under Settings → Layout.
 
@@ -35,5 +35,5 @@ To go back to your previous layout, press `ctrl-shift-l` or pick it under Settin
 | `baarack/mods/baarack-tabs` | The tab strip and the Files / Changes toggles |
 | `baarack/RECIPE.md` | The brief to rebuild it from scratch |
 
-The sidebar runs `git rev-parse` in each space's folder to nest worktrees, `hc get` plus a read of `~/.claude/sessions/` to show Claude Code session IDs, and `lsof`, `ps` and `footprint` every 10 seconds for the resources and ports.
+The sidebar runs `git rev-parse` in each space's folder to nest worktrees, and `lsof`, `ps` and `footprint` every 10 seconds for the resources and ports.
 Nothing reaches the network.
